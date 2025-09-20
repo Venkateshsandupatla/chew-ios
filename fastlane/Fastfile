@@ -1,0 +1,175 @@
+# This file contains the fastlane.tools configuration
+# You can find the documentation at https://docs.fastlane.tools
+#
+# For a list of all available actions, check out
+#
+#     https://docs.fastlane.tools/actions
+#
+# For a list of all available plugins, check out
+#
+#     https://docs.fastlane.tools/plugins/available-plugins
+#
+
+# Uncomment the line if you want fastlane to automatically update itself
+# update_fastlane
+
+default_platform(:ios)
+
+platform :ios do
+  desc "Writting our first lane to produce the app in the app store connect"
+  lane :registring_app do
+    produce(
+      username: 'venkateshsandupatla603@gmail.com',
+      app_identifier: 'com.venkysandupatla.dummyabhi',
+      app_name: 'DummyAbhi',
+      language: 'English',
+      app_version: '1.0',
+      sku: '123',
+      team_name: 'venky-teamab'
+    )
+  end
+
+  desc "creating a certificate for developer"
+  lane :create_certificate do
+    cert(
+      username: 'venkateshsandupatla603@gmail.com',
+      development: true
+
+    )
+  end
+
+  desc "create a provision profile for our app"
+  lane :create_provisionprofile do
+    sigh(
+      username: 'venkateshsandupatla603@gmail.com',
+      app_identifier: 'com.venkysandupatla.chew'
+    )
+  end
+
+  desc "creating a new dev cert and profile for our app"
+  lane :get_dev_certs do
+    cert(
+      development: true
+    )
+    sigh(
+      development: true
+    )
+  end
+
+  desc "signing Generating cert and profile using match "
+  lane :sync_signing_assets do |options|
+    sync_device_info
+    slectedType = options[:type]
+    match(
+      type: slectedType,
+     # app_identifier: 'com.venkysandupatla.chew'
+    )
+  end
+
+  desc "Adding new iphone udid"
+  lane :sync_device_info do
+    register_devices(
+      devices_file: "fastlane/devices.txt"      
+      #devices: {
+      #  "Tulasi’s iPhone" => "00008140-001A01413E2A801C"
+      #}
+    )
+  end
+
+  desc "build for appstore submission"
+  lane :build_appstore do
+    sync_signing_assets(type: "appstore")
+    increment_build_number
+
+    set_info_plist_value(
+    path: "ChewChewTrain/Info.plist",   # 👈 path to your app target’s Info.plist
+    key: "ITSAppUsesNonExemptEncryption",
+    value: false
+  )
+
+    gym(
+   # configuration: "Release",
+    output_directory: "build_AppStore",
+    export_method: "app-store",
+   # export_options: {
+   # signingStyle: "manual",
+   # provisioningProfiles: {
+   #   "com.venkysandupatla.chew" => "match AppStore com.venkysandupatla.chew" # <--
+   # }
+ # },
+    )
+    
+
+
+  end
+
+  desc "build for Ad hoc submission"
+  lane :build_adhoc do
+    sync_signing_assets(type: "adhoc")
+    increment_build_number
+    gym(
+   # configuration: "Release",
+    output_directory: "build_AdHoc",
+    export_method: "ad-hoc",
+   # export_options: {
+   # signingStyle: "manual",
+   # provisioningProfiles: {
+   #   "com.venkysandupatla.chew" => "match AppStore com.venkysandupatla.chew" # <--
+   # }
+ # },
+    )
+    
+  end
+
+  desc "distributing_app to appstore"
+  lane :distribute_to_appstore do
+    build_appstore
+    version_number = get_version_number
+    build_number = get_build_number
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: Base64.decode64(ENV["ASC_KEY_P8_BASE64"])
+    )
+    pilot(
+      api_key: api_key,
+     # changelog: " version: #{version_number} ; build_number: #{build_number}"
+      changelog: "Version {lane_context[SharedValues::VERSION_NUMBER]}, Build {lane_context[Sharedvalues::BUILD_NUMBER]}"
+    )
+  end
+
+  desc "Release lane to appstore"
+  lane :release do
+    precheck
+    build_appstore
+    snapshot
+    frameit
+      api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: Base64.decode64(ENV["ASC_KEY_P8_BASE64"])
+    )
+    deliver(
+     api_key: api_key,
+     ipa: "./build_AppStore/ChewChewTrain.ipa",
+     force: true,
+     submit_for_review: true ,
+     run_precheck_before_submit: false
+    )
+  end
+
+
+
+
+
+end
+
+#default_platform(:ios)
+
+
+#platform :ios do
+#  desc "Description of what the lane does"
+#  lane :custom_lane do
+#    # add actions here: https://docs.fastlane.tools/actions
+#  end
+#end
